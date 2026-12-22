@@ -39,9 +39,10 @@ dotnet test
 | Folder | Contents |
 |---|---|
 | `src/TagDisplay.Core` | Finding, reading and saving audio files, with no UI code |
+| `src/TagDisplay.Playback` | Playing audio files, shared with [TotalTagger](https://github.com/Coffmans/TotalTagger) |
 | `src/TagDisplay` | The [Avalonia](https://avaloniaui.net) desktop app |
 | `tests/TagDisplay.Tests` | Tests for both, including the real windows run without a display |
 
 Tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet) and written with [TagLib#](https://github.com/mono/taglib-sharp), which is licensed under the LGPL 2.1. ATL.NET can write tags too, but it changed some tags that had not been edited, including CartChunk text. TagDisplay reads and writes CartChunk (AES46) and BWF (EBU Tech 3285) data itself.
 
-Audio is played with [LibVLC](https://www.videolan.org/vlc/libvlc.html), which is licensed under the LGPL 2.1 or later. The Windows build includes the parts of it that play audio, listed in `src/TagDisplay/LibVlc.props`. On Linux and macOS, playback needs VLC to be installed; it has not been tested on macOS.
+Audio is played with [LibVLC](https://www.videolan.org/vlc/libvlc.html), which is licensed under the LGPL 2.1 or later. The Windows build includes the parts of it that play audio, listed in `src/TagDisplay.Playback/LibVlc.props`. On Linux and macOS, playback needs VLC to be installed; it has not been tested on macOS.

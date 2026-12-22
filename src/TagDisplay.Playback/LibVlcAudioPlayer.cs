@@ -84,8 +84,8 @@ public sealed class LibVlcAudioPlayer(params string[] extraOptions) : IAudioPlay
         {
             throw new PlaybackUnavailableException(
                 OperatingSystem.IsWindows()
-                    ? "Playback is unavailable because its audio files are missing. Try reinstalling TagDisplay."
-                    : "Playback needs VLC. Install it, then restart TagDisplay.",
+                    ? "Playback is unavailable because its audio files are missing. Try reinstalling the app."
+                    : "Playback needs VLC. Install it, then restart the app.",
                 exception);
         }
 
