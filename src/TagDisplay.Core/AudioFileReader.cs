@@ -84,12 +84,11 @@ public static class AudioFileReader
             AudioProperties = ReadAudioProperties(track, summary),
             CartFields = wave?.DescribeCart(summary.SampleRateHz) ?? [],
             BroadcastWaveFields = wave?.DescribeBroadcastWave(summary.SampleRateHz) ?? [],
-            OtherTags = additional
+            OtherTags = [.. additional
                 .Where(field => !IsCart(field.Key) && !IsBroadcastWave(field.Key)
                                 && !PromotedKeys.Contains(field.Key) && !IsBlank(field.Value))
                 .OrderBy(field => field.Key, StringComparer.OrdinalIgnoreCase)
-                .Select(field => new TagField(field.Key, field.Value))
-                .ToList(),
+                .Select(field => new TagField(field.Key, field.Value))],
             Artwork = ReadArtwork(track),
         };
     }
@@ -226,13 +225,12 @@ public static class AudioFileReader
         return fields;
     }
 
-    private static List<Artwork> ReadArtwork(Track track) => track.EmbeddedPictures
+    private static List<Artwork> ReadArtwork(Track track) => [.. track.EmbeddedPictures
         .Select(picture => new Artwork(
             PictureTypeName(picture),
             Clean(picture.Description),
             picture.MimeType,
-            picture.PictureData))
-        .ToList();
+            picture.PictureData))];
 
     private static string PictureTypeName(PictureInfo picture) => picture.PicType switch
     {
@@ -256,9 +254,11 @@ public static class AudioFileReader
         ? ""
         : Clean(track.TrackNumberStr);
 
-    private static int? TrackTotal(Track track) => track.TrackTotal is > 0
-        ? track.TrackTotal
-        : int.TryParse(Promoted(track, TrackTotalKey), CultureInfo.InvariantCulture, out var total) ? total : null;
+    private static int? TrackTotal(Track track)
+    {
+        if (track.TrackTotal is > 0) return track.TrackTotal;
+        return int.TryParse(Promoted(track, TrackTotalKey), CultureInfo.InvariantCulture, out var total) ? total : null;
+    }
 
     private static string Grouping(Track track) => FirstNonBlank(track.Group, Promoted(track, GroupingKey));
 

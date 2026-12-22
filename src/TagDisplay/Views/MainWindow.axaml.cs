@@ -48,7 +48,7 @@ public partial class MainWindow : Window
     private async void OnDrop(object? sender, DragEventArgs e) => await OpenAsync(e.DataTransfer.TryGetFiles() ?? []);
 
     private Task OpenAsync(IEnumerable<IStorageItem> items) =>
-        ViewModel.OpenAsync(items.Select(item => item.TryGetLocalPath()).OfType<string>().ToList());
+        ViewModel.OpenAsync([.. items.Select(item => item.TryGetLocalPath()).OfType<string>()]);
 
     private async void OnGridDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         else if (e.Key == Key.Space)
         {
             e.Handled = true;
-            if (ViewModel.PlaySelectedCommand.CanExecute(null)) ViewModel.PlaySelectedCommand.Execute(null);
+            if (ViewModel.PlaySelectedCommand.CanExecute(null)) await ViewModel.PlaySelectedCommand.ExecuteAsync(null);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using LibVLCSharp.Shared;
 
 namespace TagDisplay.Playback;
@@ -27,7 +28,7 @@ public sealed class LibVlcAudioPlayer(params string[] extraOptions) : IAudioPlay
         using var media = new Media(_libVlc!, path, FromType.FromPath);
         if (start > TimeSpan.Zero)
         {
-            media.AddOption(FormattableString.Invariant($":start-time={start.TotalSeconds:0.###}"));
+            media.AddOption(string.Create(CultureInfo.InvariantCulture, $":start-time={start.TotalSeconds:0.###}"));
         }
 
         if (!player.Play(media)) Failed?.Invoke();
@@ -45,7 +46,7 @@ public sealed class LibVlcAudioPlayer(params string[] extraOptions) : IAudioPlay
     public Task SetVolumeAsync(int volume) => RunAsync(() =>
     {
         _volume = Math.Clamp(volume, 0, 100);
-        if (_player is not null) _player.Volume = _volume;
+        _player?.Volume = _volume;
     });
 
     public Task StopAsync() => RunAsync(Stop);

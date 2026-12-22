@@ -36,7 +36,8 @@ public sealed partial class DetailWindowViewModel : ObservableObject
     public string WindowTitle => $"{Details.Summary.FileName} - TagDisplay";
     public string? Error => Details.Summary.Error;
     public bool HasError => Error is not null;
-    public Bitmap? Cover => (Artwork.FirstOrDefault(item => item.Type == "Front cover") ?? Artwork.FirstOrDefault())?.Image;
+    public Bitmap? Cover => (Artwork.FirstOrDefault(item => item.Type == "Front cover")
+        ?? (Artwork.Count > 0 ? Artwork[0] : null))?.Image;
 
     public bool HasNoTags => Details.Tags.Count == 0;
     public bool HasCart => Details.CartFields.Count > 0;
@@ -86,7 +87,12 @@ public sealed partial class DetailWindowViewModel : ObservableObject
         get
         {
             if (Message is not null || AllFields.FirstOrDefault(item => item.HasProblem) is not { } wrong) return Message;
-            var tab = wrong is WaveEditField wave ? wave.IsCart ? "Cart" : "BWF" : "Tags";
+            var tab = wrong switch
+            {
+                WaveEditField { IsCart: true } => "Cart",
+                WaveEditField => "BWF",
+                _ => "Tags"
+            };
             return $"Check {wrong.Label} on the {tab} tab.";
         }
     }
@@ -115,8 +121,8 @@ public sealed partial class DetailWindowViewModel : ObservableObject
         var waveFields = Details.EditableWave
             .Select(value => new WaveEditField(WaveFieldInfo.Of(value.Key), value.Value))
             .ToList();
-        CartFields = waveFields.Where(item => item.IsCart).ToList();
-        BroadcastWaveFields = waveFields.Where(item => !item.IsCart).ToList();
+        CartFields = [.. waveFields.Where(item => item.IsCart)];
+        BroadcastWaveFields = [.. waveFields.Where(item => !item.IsCart)];
         foreach (var item in AllFields)
         {
             item.PropertyChanged += (_, _) =>
@@ -222,16 +228,13 @@ public sealed partial class DetailWindowViewModel : ObservableObject
         Cover = _coverEdit,
     };
 
-    private static List<ArtworkItem> DecodeArtwork(AudioFileDetails details) => details.Artwork
+    private static List<ArtworkItem> DecodeArtwork(AudioFileDetails details) => [.. details.Artwork
         .Select(picture => new ArtworkItem(
             ArtworkLoader.Decode(picture.Data, ArtworkWidth),
             picture.Type,
             picture.Description,
-            $"{picture.MimeType}, {DisplayFormat.FileSize(picture.Data.Length)}"))
-        .ToList();
+            $"{picture.MimeType}, {DisplayFormat.FileSize(picture.Data.Length)}"))];
 
     private static List<TagEditField> CreateFields(IReadOnlyDictionary<EditableTag, string> values) =>
-        Enum.GetValues<EditableTag>()
-            .Select(tag => new TagEditField(tag, values.GetValueOrDefault(tag, "")))
-            .ToList();
+        [.. Enum.GetValues<EditableTag>().Select(tag => new TagEditField(tag, values.GetValueOrDefault(tag, "")))];
 }

@@ -131,7 +131,7 @@ public class MainWindowTests
         await viewModel.OpenAsync([folder.Path]);
         window.CaptureRenderedFrame();
         var row = window.GetVisualDescendants().OfType<DataGridRow>()
-            .First(row => (row.DataContext as AudioFileRow)?.FileName == "cart.wav");
+            .First(row => row.DataContext is AudioFileRow { FileName: "cart.wav" });
         var point = row.TranslatePoint(new Point(120, 24), window)!.Value;
 
         for (var click = 0; click < 2; click++)

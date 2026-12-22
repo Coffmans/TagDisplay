@@ -257,8 +257,7 @@ public static class TagWriter
         switch (tag)
         {
             case TagLib.Riff.InfoTag info:
-                if (WaveInfoName(field) is { } id) info.SetValue(id, value.Length == 0 ? Array.Empty<string>() : new[] { value });
-                return true; // INFO has no standard name for the rest. They go in the ID3 chunk.
+                return SetWaveInfo(info, field, value); // INFO has no standard name for the rest. They go in the ID3 chunk.
 
             case TagLib.Ogg.XiphComment xiph when VorbisName(field) is { } name:
                 xiph.SetField(name, value.Length == 0 ? [] : [value]);
@@ -266,18 +265,10 @@ public static class TagWriter
 
             // TagLib# only uses "Disc", so another name for the same thing would keep its old value.
             case TagLib.Ape.Tag ape when field is EditableTag.DiscNumber or EditableTag.DiscTotal:
-                if (ape.GetItem("DiscNumber") is { } disc)
-                {
-                    if (ape.GetItem("Disc") is null) ape.SetValue("Disc", disc.ToString());
-                    ape.RemoveItem("DiscNumber");
-                }
-
-                return false;
+                return SetApeDisc(ape);
 
             case TagLib.Ape.Tag ape when VorbisName(field) is { } name:
-                if (value.Length == 0) ape.RemoveItem(name);
-                else ape.SetValue(name, value);
-                return true;
+                return SetApeVorbis(ape, name, value);
 
             case TagLib.Mpeg4.AppleTag apple when AppleName(field) is { } name:
                 apple.SetText(name, value);
@@ -288,32 +279,66 @@ public static class TagWriter
                 return true;
 
             case TagLib.Asf.Tag asf when field is EditableTag.Isrc or EditableTag.Publisher:
-                var descriptor = field == EditableTag.Isrc ? "WM/ISRC" : "WM/Publisher";
-                if (value.Length == 0) asf.RemoveDescriptors(descriptor);
-                else asf.SetDescriptorString(value, descriptor);
-                return true;
+                return SetAsfDescriptor(asf, field, value);
 
             // A file can have several comments. The main one has no description.
             case TagLib.Id3v2.Tag id3 when field == EditableTag.Comment:
-                var comments = id3.GetFrames<TagLib.Id3v2.CommentsFrame>("COMM").Where(frame => frame.Description == "").ToList();
-                if (value.Length == 0)
-                {
-                    comments.ForEach(id3.RemoveFrame);
-                }
-                else if (comments.Count > 0)
-                {
-                    comments[0].Text = value;
-                }
-                else
-                {
-                    id3.AddFrame(new TagLib.Id3v2.CommentsFrame("", "eng", StringType.UTF16) { Text = value });
-                }
-
-                return true;
+                return SetId3Comment(id3, value);
 
             default:
                 return false;
         }
+    }
+
+    private static bool SetWaveInfo(TagLib.Riff.InfoTag info, EditableTag field, string value)
+    {
+        if (WaveInfoName(field) is { } id) info.SetValue(id, value.Length == 0 ? [] : new[] { value });
+        return true;
+    }
+
+    private static bool SetApeDisc(TagLib.Ape.Tag ape)
+    {
+        if (ape.GetItem("DiscNumber") is { } disc)
+        {
+            if (ape.GetItem("Disc") is null) ape.SetValue("Disc", disc.ToString());
+            ape.RemoveItem("DiscNumber");
+        }
+
+        return false;
+    }
+
+    private static bool SetApeVorbis(TagLib.Ape.Tag ape, string name, string value)
+    {
+        if (value.Length == 0) ape.RemoveItem(name);
+        else ape.SetValue(name, value);
+        return true;
+    }
+
+    private static bool SetAsfDescriptor(TagLib.Asf.Tag asf, EditableTag field, string value)
+    {
+        var descriptor = field == EditableTag.Isrc ? "WM/ISRC" : "WM/Publisher";
+        if (value.Length == 0) asf.RemoveDescriptors(descriptor);
+        else asf.SetDescriptorString(value, descriptor);
+        return true;
+    }
+
+    private static bool SetId3Comment(TagLib.Id3v2.Tag id3, string value)
+    {
+        var comments = id3.GetFrames<TagLib.Id3v2.CommentsFrame>("COMM").Where(frame => frame.Description == "").ToList();
+        if (value.Length == 0)
+        {
+            comments.ForEach(id3.RemoveFrame);
+        }
+        else if (comments.Count > 0)
+        {
+            comments[0].Text = value;
+        }
+        else
+        {
+            id3.AddFrame(new TagLib.Id3v2.CommentsFrame("", "eng", StringType.UTF16) { Text = value });
+        }
+
+        return true;
     }
 
     private static string? WaveInfoName(EditableTag field) => field switch
@@ -345,7 +370,7 @@ public static class TagWriter
         _ => null,
     };
 
-    private static ByteVector AppleAtom(string name) => new([0xA9, (byte)name[0], (byte)name[1], (byte)name[2]]);
+    private static ByteVector AppleAtom(string name) => new(0xA9, (byte)name[0], (byte)name[1], (byte)name[2]);
 
     private static void SetCover(Tag tag, CoverEdit edit)
     {
@@ -356,10 +381,10 @@ public static class TagWriter
         if (edit.Image is { } image)
         {
             if (!CoverEdit.IsSupportedImage(image)) throw new TagSaveException("The cover must be a JPEG or PNG image.");
-            pictures.Insert(0, new Picture(new ByteVector(image)) { Type = PictureType.FrontCover, Description = "" });
+            pictures.Insert(0, new Picture([.. image]) { Type = PictureType.FrontCover, Description = "" });
         }
 
-        tag.Pictures = pictures.ToArray();
+        tag.Pictures = [.. pictures];
     }
 
     private static void Verify(
@@ -447,10 +472,10 @@ public static class TagWriter
     private static bool IsSameValue(EditableTag tag, string first, string second)
     {
         if (TagEdits.IsNumber(tag)
-            && double.TryParse(first, CultureInfo.InvariantCulture, out var a)
-            && double.TryParse(second, CultureInfo.InvariantCulture, out var b))
+            && decimal.TryParse(first, CultureInfo.InvariantCulture, out var a)
+            && decimal.TryParse(second, CultureInfo.InvariantCulture, out var b))
         {
-            return a.Equals(b);
+            return a == b;
         }
 
         return Normalize(first) == Normalize(second);

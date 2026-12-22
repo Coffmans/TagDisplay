@@ -184,11 +184,13 @@ internal sealed class WaveMetadata
         switch (info.Kind)
         {
             case WaveFieldKind.Position:
-                WaveFieldInfo.TryParsePosition(value, out var position);
+                if (!WaveFieldInfo.TryParsePosition(value, out var position))
+                    throw new TagSaveException($"{info.Label}: {info.Validate(value)}");
                 BinaryPrimitives.WriteUInt64LittleEndian(target, ToSamples(position, sampleRateHz, info));
                 break;
             case WaveFieldKind.Timer:
-                WaveFieldInfo.TryParseTimer(value, out var name, out var time);
+                if (!WaveFieldInfo.TryParseTimer(value, out var name, out var time))
+                    throw new TagSaveException($"{info.Label}: {info.Validate(value)}");
                 var samples = ToSamples(time, sampleRateHz, info);
                 if (samples > uint.MaxValue) throw new TagSaveException($"{info.Label}: The time is too large to be stored.");
                 Encoding.Latin1.GetBytes(name, target[..4]);

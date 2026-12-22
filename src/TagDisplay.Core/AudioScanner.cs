@@ -16,7 +16,7 @@ public static class AudioScanner
     };
 
     /// <summary>Extension patterns for a file picker, e.g. "*.mp3".</summary>
-    public static IReadOnlyList<string> FilePatterns { get; } = Extensions.Select(extension => "*" + extension).ToList();
+    public static IReadOnlyList<string> FilePatterns { get; } = [.. Extensions.Select(extension => "*" + extension)];
 
     public static bool IsSupported(string path) =>
         Extensions.Contains(Path.GetExtension(path))
@@ -45,10 +45,9 @@ public static class AudioScanner
             }
         }
 
-        return found
+        return [.. found
             .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.CurrentCultureIgnoreCase)
-            .ToList();
+            .Order(StringComparer.CurrentCultureIgnoreCase)];
     }
 
     /// <summary>Reads the files in order. The first batch has no files; it only announces the total.</summary>

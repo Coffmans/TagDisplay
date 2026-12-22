@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 
 namespace TagDisplay.Core;
 
@@ -106,27 +107,22 @@ public sealed record WaveFieldInfo(WaveField Field, string Label, WaveFieldKind 
     public string? Validate(string value)
     {
         if (value.Length == 0) return null;
-        switch (Kind)
+        return Kind switch
         {
-            case WaveFieldKind.Date:
-                return DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                    ? null
-                    : "Enter a date as year-month-day, such as 2026-03-31";
-            case WaveFieldKind.Time:
-                return TimeOnly.TryParseExact(value, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
-                    ? null
-                    : "Enter a 24-hour time, such as 17:30:00";
-            case WaveFieldKind.Position:
-                return TryParsePosition(value, out _) ? null : "Enter hours, minutes and seconds, such as 01:02:03.500";
-            case WaveFieldKind.Timer:
-                return TryParseTimer(value, out var name, out _)
-                    ? InvalidCharacter(name)
-                    : "Enter a name of up to 4 characters and a time, such as SEG1 2:31.500";
-            default:
-                return InvalidCharacter(value) ?? (Kind == WaveFieldKind.Text && value.ReplaceLineEndings("\r\n").Length > Length
-                    ? $"Use at most {Length} characters. This is {value.ReplaceLineEndings("\r\n").Length}."
-                    : null);
-        }
+            WaveFieldKind.Date => DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                ? null
+                : "Enter a date as year-month-day, such as 2026-03-31",
+            WaveFieldKind.Time => TimeOnly.TryParseExact(value, "HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out _)
+                ? null
+                : "Enter a 24-hour time, such as 17:30:00",
+            WaveFieldKind.Position => TryParsePosition(value, out _) ? null : "Enter hours, minutes and seconds, such as 01:02:03.500",
+            WaveFieldKind.Timer => TryParseTimer(value, out var name, out _)
+                ? InvalidCharacter(name)
+                : "Enter a name of up to 4 characters and a time, such as SEG1 2:31.500",
+            _ => InvalidCharacter(value) ?? (Kind == WaveFieldKind.Text && value.ReplaceLineEndings("\r\n").Length > Length
+                ? $"Use at most {Length} characters. This is {value.ReplaceLineEndings("\r\n").Length}."
+                : null),
+        };
     }
 
     internal static bool TryParseTimer(string value, out string name, out decimal seconds)
@@ -157,11 +153,12 @@ public sealed record WaveFieldInfo(WaveField Field, string Label, WaveFieldKind 
     // Both standards only know single-byte characters.
     private static string? InvalidCharacter(string value)
     {
-        foreach (var character in value.EnumerateRunes())
-        {
-            if (character.Value is 0 or > 0xFF) return $"The character {character} can't be stored in this field";
-        }
-
-        return null;
+        var character = value.EnumerateRunes()
+            .Where(character => character.Value is 0 or > 0xFF)
+            .Select(character => (System.Text.Rune?)character)
+            .FirstOrDefault();
+        return character is { } invalid
+            ? $"The character {invalid} can't be stored in this field"
+            : null;
     }
 }
