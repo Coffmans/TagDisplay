@@ -7,7 +7,9 @@ namespace TagDisplay.Core;
 /// <summary>Hashes everything in a file that editing tags must not change, above all the audio itself.</summary>
 internal static class AudioFingerprint
 {
-    public static string Compute(string path)
+    /// <param name="path">The file.</param>
+    /// <param name="editedChunks">Names of WAV chunks to leave out. Only the first one of each name is edited.</param>
+    public static string Compute(string path, IEnumerable<string>? editedChunks = null)
     {
         using var stream = File.OpenRead(path);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -15,34 +17,24 @@ internal static class AudioFingerprint
         if (!TryRead(stream, magic)) throw new InvalidDataException("The file is empty");
         stream.Position = 0;
 
-        if (magic.SequenceEqual("RIFF"u8)) AddWaveChunks(stream, hash);
+        if (magic.SequenceEqual("RIFF"u8)) AddWaveChunks(stream, hash, editedChunks?.ToHashSet() ?? []);
         else if (magic.SequenceEqual("OggS"u8)) AddOggPackets(stream, hash);
         else AddAudioRegion(path, stream, hash);
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
     // Covers Cart, BWF and chunks this app knows nothing about, as well as the audio.
-    private static void AddWaveChunks(Stream stream, IncrementalHash hash)
+    private static void AddWaveChunks(Stream stream, IncrementalHash hash, HashSet<string> editedChunks)
     {
-        stream.Position = 12;
-        Span<byte> header = stackalloc byte[8];
         Span<byte> listType = stackalloc byte[4];
-        while (TryRead(stream, header))
+        foreach (var chunk in WaveChunks.Find(stream))
         {
-            long size = BinaryPrimitives.ReadUInt32LittleEndian(header[4..]);
-            var start = stream.Position;
-            var id = header[..4];
-            var isInfoList = id.SequenceEqual("LIST"u8) && TryRead(stream, listType) && listType.SequenceEqual("INFO"u8);
-            var isTagOrPadding = isInfoList || id.SequenceEqual("id3 "u8) || id.SequenceEqual("ID3 "u8)
-                                 || id.SequenceEqual("JUNK"u8) || id.SequenceEqual("PAD "u8);
-            if (!isTagOrPadding)
-            {
-                hash.AppendData(header);
-                stream.Position = start;
-                Append(stream, size, hash);
-            }
+            stream.Position = chunk.DataPosition;
+            var isInfoList = chunk.Id == "LIST" && TryRead(stream, listType) && listType.SequenceEqual("INFO"u8);
+            if (isInfoList || chunk.Id is "id3 " or "ID3 " or "JUNK" or "PAD " || editedChunks.Remove(chunk.Id)) continue;
 
-            stream.Position = Math.Min(stream.Length, start + size + (size & 1));
+            stream.Position = chunk.HeaderPosition;
+            Append(stream, chunk.Size + 8, hash);
         }
     }
 

@@ -13,7 +13,8 @@ namespace TagDisplay.Core;
 /// </para>
 /// <para>
 /// Writing uses TagLib#, not ATL.NET. ATL.NET 8.1.0 damages Cart and BWF chunks and some ID3 frames
-/// (UFID, PRIV, POPM, WXXX) even when only the title is edited.
+/// (UFID, PRIV, POPM, WXXX) even when only the title is edited. Cart and BWF data is written by
+/// <see cref="WaveMetadata"/>, because TagLib# does not support it.
 /// </para>
 /// </remarks>
 public static class TagWriter
@@ -47,6 +48,12 @@ public static class TagWriter
             if (TagEdits.Validate(tag, value) is { } problem) throw new TagSaveException($"{TagEdits.NameOf(tag)}: {problem}");
         }
 
+        foreach (var (field, value) in edits.WaveValues)
+        {
+            var info = WaveFieldInfo.Of(field);
+            if (info.Validate(value) is { } problem) throw new TagSaveException($"{info.Label}: {problem}");
+        }
+
         var temporary = Path.Combine(
             Path.GetDirectoryName(Path.GetFullPath(path))!,
             $"{TemporaryPrefix}{Guid.NewGuid():N}{Path.GetExtension(path)}");
@@ -61,10 +68,13 @@ public static class TagWriter
                 throw new TagSaveException("Another program has changed this file. Close this window and open it again.");
             }
 
-            File.Copy(path, temporary);
-            Write(temporary, before.Editable, edits);
+            var chunks = ApplyWaveEdits(path, before, edits);
+            if (chunks.Count > 0) WaveChunks.Copy(path, temporary, chunks);
+            else File.Copy(path, temporary);
+            if (edits.Values.Count > 0 || edits.Cover is not null) Write(temporary, before.Editable, edits);
+
             var after = AudioFileReader.ReadDetails(temporary);
-            Verify(path, before, temporary, after, edits);
+            Verify(path, before, temporary, after, edits, chunks);
             Replace(temporary, path);
         }
         catch (TagSaveException)
@@ -89,6 +99,14 @@ public static class TagWriter
         }
 
         return AudioFileReader.ReadDetails(path);
+    }
+
+    private static IReadOnlyDictionary<string, byte[]> ApplyWaveEdits(string path, AudioFileDetails before, TagEdits edits)
+    {
+        if (edits.WaveValues.Count == 0) return new Dictionary<string, byte[]>();
+        using var stream = File.OpenRead(path);
+        if (!WaveChunks.IsEditable(stream)) throw new TagSaveException("Cart and BWF data can only be saved in WAV files under 4 GB.");
+        return WaveMetadata.Read(stream).Apply(edits.WaveValues, before.Summary.SampleRateHz);
     }
 
     private static void CheckCanSave(string path)
@@ -345,10 +363,11 @@ public static class TagWriter
     }
 
     private static void Verify(
-        string originalPath, AudioFileDetails before, string temporaryPath, AudioFileDetails after, TagEdits edits)
+        string originalPath, AudioFileDetails before, string temporaryPath, AudioFileDetails after, TagEdits edits,
+        IReadOnlyDictionary<string, byte[]> chunks)
     {
         if (after.Summary.Error is not null
-            || AudioFingerprint.Compute(originalPath) != AudioFingerprint.Compute(temporaryPath))
+            || AudioFingerprint.Compute(originalPath, chunks.Keys) != AudioFingerprint.Compute(temporaryPath, chunks.Keys))
         {
             throw new TagSaveException("Saving would have damaged the audio, so the file was left as it was.");
         }
@@ -356,6 +375,9 @@ public static class TagWriter
         var notStored = edits.Values
             .Where(edit => !IsSameValue(edit.Key, edit.Value, after.Editable[edit.Key]))
             .Select(edit => TagEdits.NameOf(edit.Key))
+            .Concat(edits.WaveValues
+                .Where(edit => !IsStored(WaveFieldInfo.Of(edit.Key), edit.Value, after.EditableWave[edit.Key]))
+                .Select(edit => WaveFieldInfo.Of(edit.Key).Label))
             .ToList();
         if (edits.Cover is { } cover && !IsCoverStored(cover, before, after)) notStored.Add("Cover");
         if (notStored.Count > 0)
@@ -364,12 +386,20 @@ public static class TagWriter
                 $"This file can't store the new value for {string.Join(", ", notStored)}, so nothing was saved.");
         }
 
+        // The new chunks differ from the old ones in nothing but the edited fields.
+        using (var stream = File.OpenRead(temporaryPath))
+        {
+            var written = WaveMetadata.Read(stream);
+            if (chunks.Any(chunk => written.GetChunk(chunk.Key) is not { } data || !data.AsSpan().SequenceEqual(chunk.Value)))
+            {
+                throw new TagSaveException("The Cart or BWF data was not written correctly, so nothing was saved.");
+            }
+        }
+
         var changed = before.Editable
             .Where(tag => !edits.Values.ContainsKey(tag.Key) && !IsSameValue(tag.Key, tag.Value, after.Editable[tag.Key]))
             .Select(tag => TagEdits.NameOf(tag.Key))
             .Concat(UnexpectedChanges(before.Tags.Where(IsNotEditable), after.Tags.Where(IsNotEditable)))
-            .Concat(UnexpectedChanges(before.CartFields, after.CartFields))
-            .Concat(UnexpectedChanges(before.BroadcastWaveFields, after.BroadcastWaveFields))
             .Concat(UnexpectedChanges(before.OtherTags.Where(IsNotInfoCopy), after.OtherTags.Where(IsNotInfoCopy)))
             .ToList();
         if (edits.Cover is null && !HaveSameArtwork(before, after)) changed.Add("Artwork");
@@ -379,6 +409,11 @@ public static class TagWriter
                 $"Saving would also have changed {string.Join(", ", changed.Distinct())}, so nothing was saved.");
         }
     }
+
+    // Positions are rounded to a sample, so they can come back slightly different.
+    private static bool IsStored(WaveFieldInfo info, string expected, string actual) =>
+        info.Kind is WaveFieldKind.Position or WaveFieldKind.Timer
+        || expected.ReplaceLineEndings("\n").Trim() == actual.ReplaceLineEndings("\n").Trim();
 
     private static bool IsNotEditable(TagField field) => !AudioFileReader.EditableNames.Contains(field.Name);
 

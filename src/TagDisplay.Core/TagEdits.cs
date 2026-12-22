@@ -30,9 +30,12 @@ public sealed record TagEdits
     /// <summary>New values. An empty value removes the tag.</summary>
     public IReadOnlyDictionary<EditableTag, string> Values { get; init; } = new Dictionary<EditableTag, string>();
 
+    /// <summary>New values for the Cart and BWF data of a WAV file, which is added when the file has none.</summary>
+    public IReadOnlyDictionary<WaveField, string> WaveValues { get; init; } = new Dictionary<WaveField, string>();
+
     public CoverEdit? Cover { get; init; }
 
-    public bool IsEmpty => Values.Count == 0 && Cover is null;
+    public bool IsEmpty => Values.Count == 0 && WaveValues.Count == 0 && Cover is null;
 
     public static bool IsNumber(EditableTag tag) => tag
         is EditableTag.TrackNumber or EditableTag.TrackTotal

@@ -30,19 +30,13 @@ public static class DisplayFormat
     }
 
     /// <summary>Formats a position counted in samples, which is how BWF and Cart store times.</summary>
-    public static string SamplePosition(string rawSamples, double sampleRateHz)
+    public static string Position(ulong samples, double sampleRateHz)
     {
-        if (sampleRateHz <= 0
-            || !ulong.TryParse(rawSamples, NumberStyles.None, CultureInfo.InvariantCulture, out var samples))
-        {
-            return rawSamples;
-        }
-
-        var seconds = samples / sampleRateHz;
-        if (seconds > TimeSpan.MaxValue.TotalSeconds / 2) return rawSamples;
+        var seconds = sampleRateHz > 0 ? samples / sampleRateHz : double.MaxValue;
+        if (seconds > TimeSpan.MaxValue.TotalSeconds / 2) return "";
 
         var time = TimeSpan.FromSeconds(seconds);
         return string.Create(CultureInfo.InvariantCulture,
-            $"{(long)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds:000} ({samples} samples)");
+            $"{(long)time.TotalHours:00}:{time.Minutes:00}:{time.Seconds:00}.{time.Milliseconds:000}");
     }
 }

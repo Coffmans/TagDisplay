@@ -15,7 +15,8 @@ internal static class WaveFileBuilder
     public static void Write(string path, int seconds, params (string Id, byte[] Data)[] chunks)
     {
         using var writer = new BinaryWriter(File.Create(path), Encoding.Latin1);
-        var audio = new byte[SampleRate * 2 * seconds]; // 16-bit mono silence.
+        var audio = new byte[SampleRate * 2 * seconds]; // 16-bit mono. Not silent, so that moved audio is noticed.
+        for (var i = 0; i < audio.Length; i++) audio[i] = (byte)(i * 31 / 7);
 
         writer.Write("RIFF"u8);
         writer.Write(0); // Patched below.

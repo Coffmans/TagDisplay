@@ -9,45 +9,6 @@ public static class AudioFileReader
     private const string CartPrefix = "cart.";
     private const string BroadcastWavePrefix = "bext.";
 
-    private static readonly (string Key, string Label)[] CartLabels =
-    [
-        ("cart.title", "Title"),
-        ("cart.artist", "Artist"),
-        ("cart.cutNumber", "Cut number"),
-        ("cart.clientId", "Client ID"),
-        ("cart.category", "Category"),
-        ("cart.classification", "Classification"),
-        ("cart.outCue", "Out cue"),
-        ("cart.startDate", "Start date"),
-        ("cart.startTime", "Start time"),
-        ("cart.endDate", "End date"),
-        ("cart.endTime", "End time"),
-        ("cart.producerAppId", "Producer app"),
-        ("cart.producerAppVersion", "Producer app version"),
-        ("cart.userDef", "User defined"),
-        ("cart.dwLevelReference", "Level reference"),
-        ("cart.url", "URL"),
-        ("cart.version", "Cart version"),
-    ];
-
-    private static readonly (string Key, string Label)[] BroadcastWaveLabels =
-    [
-        ("bext.description", "Description"),
-        ("bext.originator", "Originator"),
-        ("bext.originatorReference", "Originator reference"),
-        ("bext.originationDate", "Origination date"),
-        ("bext.originationTime", "Origination time"),
-        ("bext.timeReference", "Time reference"),
-        ("bext.version", "BWF version"),
-        ("bext.UMID", "UMID"),
-        ("bext.loudnessValue", "Integrated loudness (LUFS)"),
-        ("bext.loudnessRange", "Loudness range (LU)"),
-        ("bext.maxTruePeakLevel", "Max true peak (dBTP)"),
-        ("bext.maxMomentaryLoudness", "Max momentary loudness (LUFS)"),
-        ("bext.maxShortTermLoudness", "Max short-term loudness (LUFS)"),
-        ("bext.codingHistory", "Coding history"),
-    ];
-
     // Standard tags that ATL only reports as custom fields in some formats.
     private const string GroupingKey = "GROUPING";
     private const string PublisherKey = "WM/Publisher";
@@ -62,20 +23,12 @@ public static class AudioFileReader
         "Conductor", "Grouping", "Publisher", "Copyright", "ISRC", "Comment",
     ];
 
-    private static readonly HashSet<string> LoudnessLabels =
-    [
-        .. BroadcastWaveLabels
-            .Where(field => field.Key.Contains("loudness", StringComparison.OrdinalIgnoreCase)
-                            || field.Key == "bext.maxTruePeakLevel")
-            .Select(field => field.Label),
-    ];
-
     /// <summary>Reads what the grid needs. Never throws for a bad file; see <see cref="AudioFileSummary.Error"/>.</summary>
     public static AudioFileSummary ReadSummary(string path)
     {
         try
         {
-            return Read(path, track => CreateSummary(path, track));
+            return Read(path, (track, wave) => CreateSummary(path, track, wave));
         }
         catch (Exception exception)
         {
@@ -88,7 +41,7 @@ public static class AudioFileReader
     {
         try
         {
-            return Read(path, track => CreateDetails(path, track));
+            return Read(path, (track, wave) => CreateDetails(path, track, wave));
         }
         catch (Exception exception)
         {
@@ -101,7 +54,7 @@ public static class AudioFileReader
     {
         try
         {
-            return Read(path, track =>
+            return Read(path, (track, _) =>
             {
                 var pictures = track.EmbeddedPictures;
                 var cover = pictures.FirstOrDefault(picture => picture.PicType == PictureInfo.PIC_TYPE.Front)
@@ -116,20 +69,21 @@ public static class AudioFileReader
         }
     }
 
-    private static AudioFileDetails CreateDetails(string path, Track track)
+    private static AudioFileDetails CreateDetails(string path, Track track, WaveMetadata? wave)
     {
-        var summary = CreateSummary(path, track);
+        var summary = CreateSummary(path, track, wave);
         if (summary.Error is not null) return new AudioFileDetails { Summary = summary };
 
         var additional = track.AdditionalFields;
         return new AudioFileDetails
         {
             Summary = summary,
-            Tags = ReadTags(track),
+            Tags = ReadTags(track, wave),
             Editable = ReadEditable(track),
+            EditableWave = wave?.GetEditable(summary.SampleRateHz) ?? new Dictionary<WaveField, string>(),
             AudioProperties = ReadAudioProperties(track, summary),
-            CartFields = ReadCart(additional, summary),
-            BroadcastWaveFields = ReadBroadcastWave(track, summary),
+            CartFields = wave?.DescribeCart(summary.SampleRateHz) ?? [],
+            BroadcastWaveFields = wave?.DescribeBroadcastWave(summary.SampleRateHz) ?? [],
             OtherTags = additional
                 .Where(field => !IsCart(field.Key) && !IsBroadcastWave(field.Key)
                                 && !PromotedKeys.Contains(field.Key) && !IsBlank(field.Value))
@@ -141,7 +95,7 @@ public static class AudioFileReader
     }
 
     // ATL reads pictures from the file when they are first used, so the track must not outlive the stream.
-    private static T Read<T>(string path, Func<Track, T> read)
+    private static T Read<T>(string path, Func<Track, WaveMetadata?, T> read)
     {
         var options = new ReadWriteOptions
         {
@@ -151,10 +105,12 @@ public static class AudioFileReader
             // Otherwise "AC/DC" in an ID3v2.3 tag becomes two artists.
             ID3v2_separatev2v3Values = false,
         };
-        if (!WaveStream.IsWave(path)) return read(new Track(path, options));
+        if (!WaveStream.IsWave(path)) return read(new Track(path, options), null);
 
         using var stream = new WaveStream(path);
-        return read(new Track(stream, ".wav", options));
+        var wave = WaveMetadata.Read(stream);
+        stream.Position = 0;
+        return read(new Track(stream, ".wav", options), wave);
     }
 
     private static AudioFileSummary Failed(string path, string message) => new()
@@ -164,7 +120,7 @@ public static class AudioFileReader
         FileSizeBytes = File.Exists(path) ? new FileInfo(path).Length : 0,
     };
 
-    private static AudioFileSummary CreateSummary(string path, Track track)
+    private static AudioFileSummary CreateSummary(string path, Track track, WaveMetadata? wave)
     {
         // ATL does not throw on content it cannot decode; it returns a track with no audio in it.
         if (track.DurationMs <= 0 && track.SampleRate <= 0)
@@ -172,13 +128,12 @@ public static class AudioFileReader
             return Failed(path, "Not a readable audio file");
         }
 
-        var additional = track.AdditionalFields;
         return new AudioFileSummary
         {
             Path = path,
             // Radio WAVs often carry a title and artist only in the Cart chunk.
-            Title = FirstNonBlank(track.Title, Lookup(additional, "cart.title")),
-            Artist = FirstNonBlank(track.Artist, Lookup(additional, "cart.artist")),
+            Title = FirstNonBlank(track.Title, wave?.Get(WaveField.CartTitle, track.SampleRate)),
+            Artist = FirstNonBlank(track.Artist, wave?.Get(WaveField.CartArtist, track.SampleRate)),
             Album = Clean(track.Album),
             Duration = TimeSpan.FromMilliseconds(track.DurationMs),
             Format = track.AudioFormat.ShortName,
@@ -189,12 +144,12 @@ public static class AudioFileReader
             Channels = track.ChannelsArrangement?.NbChannels ?? 0,
             ChannelLayout = track.ChannelsArrangement?.Description ?? "",
             FileSizeBytes = new FileInfo(path).Length,
-            HasCart = additional.Keys.Any(IsCart),
-            HasBroadcastWave = additional.Keys.Any(IsBroadcastWave),
+            HasCart = wave?.HasCart ?? false,
+            HasBroadcastWave = wave?.HasBroadcastWave ?? false,
         };
     }
 
-    private static List<TagField> ReadTags(Track track)
+    private static List<TagField> ReadTags(Track track, WaveMetadata? wave)
     {
         var fields = new List<TagField>();
         Add(fields, "Title", track.Title);
@@ -222,7 +177,7 @@ public static class AudioFileReader
         Add(fields, "Encoded by", track.EncodedBy);
         Add(fields, "Encoder", track.Encoder);
         Add(fields, "Comment", track.Comment);
-        Add(fields, "Description", track.Description);
+        if (wave?.IsDescriptionTag(track.Description) is not true) Add(fields, "Description", track.Description);
         Add(fields, "Long description", track.LongDescription);
         Add(fields, "Lyrics", string.Join("\n\n", track.Lyrics.Select(lyrics => lyrics.UnsynchronizedLyrics)));
         return fields;
@@ -268,67 +223,6 @@ public static class AudioFileReader
         Add(fields, "File size", DisplayFormat.FileSize(summary.FileSizeBytes));
         Add(fields, "Modified", File.GetLastWriteTime(summary.Path).ToString("g", CultureInfo.CurrentCulture));
         Add(fields, "Location", summary.Path);
-        return fields;
-    }
-
-    private static List<TagField> ReadCart(IDictionary<string, string> additional, AudioFileSummary summary)
-    {
-        if (!summary.HasCart) return [];
-
-        var fields = ReadLabelled(additional, CartLabels);
-        Add(fields, "Tag text", CartTagTextReader.Read(summary.Path));
-
-        for (var timer = 1; timer <= 8; timer++)
-        {
-            var usage = Clean(Lookup(additional, $"cart.postTimerUsageId[{timer}]"));
-            if (usage.Length == 0) continue;
-            var position = Clean(Lookup(additional, $"cart.postTimerValue[{timer}]"));
-            fields.Add(new TagField($"Timer {timer}: {usage}", DisplayFormat.SamplePosition(position, summary.SampleRateHz)));
-        }
-
-        return fields;
-    }
-
-    private static List<TagField> ReadBroadcastWave(Track track, AudioFileSummary summary)
-    {
-        if (!summary.HasBroadcastWave) return [];
-
-        var fields = ReadLabelled(track.AdditionalFields, BroadcastWaveLabels);
-
-        // Loudness was added in BWF version 2. Before that these bytes are reserved and read as a false 0.
-        if (Lookup(track.AdditionalFields, "bext.version") is "0" or "1")
-        {
-            fields.RemoveAll(field => LoudnessLabels.Contains(field.Name));
-        }
-
-        // All zeros means that no UMID was assigned.
-        fields.RemoveAll(field => field.Name == "UMID" && field.Value.All(digit => digit == '0'));
-
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (fields[i].Name == "Time reference")
-            {
-                fields[i] = fields[i] with { Value = DisplayFormat.SamplePosition(fields[i].Value, summary.SampleRateHz) };
-            }
-        }
-
-        // ATL promotes the BWF description to the standard Description field.
-        if (fields.All(field => field.Name != "Description") && !IsBlank(track.Description))
-        {
-            fields.Insert(0, new TagField("Description", Clean(track.Description)));
-        }
-
-        return fields;
-    }
-
-    private static List<TagField> ReadLabelled(IDictionary<string, string> additional, (string Key, string Label)[] labels)
-    {
-        var fields = new List<TagField>();
-        foreach (var (key, label) in labels)
-        {
-            Add(fields, label, Lookup(additional, key));
-        }
-
         return fields;
     }
 
@@ -379,9 +273,6 @@ public static class AudioFileReader
     {
         if (!IsBlank(value)) fields.Add(new TagField(name, Clean(value)));
     }
-
-    private static string? Lookup(IDictionary<string, string> fields, string key) =>
-        fields.TryGetValue(key, out var value) ? value : null;
 
     private static string FirstNonBlank(string? first, string? second) => IsBlank(first) ? Clean(second) : Clean(first);
 

@@ -12,9 +12,9 @@ One day, I needed to view the embedded metadata tags for a handful of audio file
 - Double-click a file, or press Enter, for all of its tags, audio properties, artwork, CartChunk and Broadcast Wave (BWF) data.
 - Plays the selected file: press Space to play or pause, and drag the slider to move through it.
 
-- Edits the tags and cover image of one file at a time: open its details and choose Edit.
+- Edits the tags, cover image, CartChunk and BWF data of one file at a time: open its details and choose Edit.
 
-CartChunk and BWF data can be viewed but not edited yet.
+CartChunk and BWF data can be added to any WAV file under 4 GB. The Cart level reference and the BWF UMID and loudness values are shown but cannot be edited. The Cart title and artist are separate from the normal tags; a button copies them over.
 
 ## How saving works
 
@@ -42,6 +42,6 @@ dotnet test
 | `src/TagDisplay` | The [Avalonia](https://avaloniaui.net) desktop app |
 | `tests/TagDisplay.Tests` | Tests for both, including the real windows run without a display |
 
-Tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet) and written with [TagLib#](https://github.com/mono/taglib-sharp), which is licensed under the LGPL 2.1. ATL.NET can write tags too, but it changed some tags that had not been edited, including CartChunk text.
+Tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet) and written with [TagLib#](https://github.com/mono/taglib-sharp), which is licensed under the LGPL 2.1. ATL.NET can write tags too, but it changed some tags that had not been edited, including CartChunk text. TagDisplay reads and writes CartChunk (AES46) and BWF (EBU Tech 3285) data itself.
 
 Audio is played with [LibVLC](https://www.videolan.org/vlc/libvlc.html), which is licensed under the LGPL 2.1 or later. The Windows build includes the parts of it that play audio, listed in `src/TagDisplay/LibVlc.props`. On Linux and macOS, playback needs VLC to be installed; it has not been tested on macOS.

@@ -107,6 +107,53 @@ public sealed class TagEditingTests : IDisposable
         Assert.False(window.IsVisible);
     }
 
+    [AvaloniaFact]
+    public async Task Cart_data_can_be_added_to_a_wave_file_from_its_tags()
+    {
+        var path = _folder.File("new.wav");
+        WaveFileBuilder.Write(path);
+        await _main.OpenAsync([path]);
+        var row = _main.SelectedFile!;
+        var details = await _main.LoadDetailsAsync(row);
+        Assert.True(details.ShowsCart);
+
+        details.EditCommand.Execute(null);
+        Field(details, EditableTag.Title).Value = "Morning ID";
+        details.CopyTagsToCartCommand.Execute(null);
+        details.CartFields.Single(field => field.Field == WaveField.CartCutNumber).Value = "10234";
+        await details.SaveCommand.ExecuteAsync(null);
+
+        Assert.Null(details.Message);
+        Assert.True(row.Summary.HasCart);
+        Assert.False(row.Summary.HasBroadcastWave);
+        Assert.Contains(new TagField("Title", "Morning ID"), details.Details.CartFields);
+        Assert.Contains(new TagField("Cut number", "10234"), details.Details.CartFields);
+    }
+
+    [AvaloniaFact]
+    public async Task A_mistake_on_another_tab_is_named()
+    {
+        var path = _folder.File("cart.wav");
+        WaveFileBuilder.Write(path, WaveFileBuilder.Cart("T", "A", "1"));
+        await _main.OpenAsync([path]);
+        var details = await _main.LoadDetailsAsync(_main.SelectedFile!);
+
+        details.EditCommand.Execute(null);
+        details.CartFields.Single(field => field.Field == WaveField.CartEndDate).Value = "31/12/2026";
+
+        Assert.False(details.SaveCommand.CanExecute(null));
+        Assert.Equal("Check End date on the Cart tab.", details.Status);
+    }
+
+    [AvaloniaFact]
+    public async Task Other_formats_have_no_cart_or_bwf_tab()
+    {
+        var (_, details) = await OpenAsync();
+        details.EditCommand.Execute(null);
+
+        Assert.False(details.ShowsCart || details.ShowsBroadcastWave || details.IsEditingWave);
+    }
+
     public void Dispose() => _folder.Dispose();
 
     private async Task<(AudioFileRow, DetailWindowViewModel)> OpenAsync()
@@ -116,6 +163,6 @@ public sealed class TagEditingTests : IDisposable
         return (row, await _main.LoadDetailsAsync(row));
     }
 
-    private static EditField Field(DetailWindowViewModel details, EditableTag tag) =>
+    private static TagEditField Field(DetailWindowViewModel details, EditableTag tag) =>
         details.Fields.Single(field => field.Tag == tag);
 }

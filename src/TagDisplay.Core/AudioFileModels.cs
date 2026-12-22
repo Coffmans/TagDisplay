@@ -42,6 +42,9 @@ public sealed record AudioFileDetails
     /// <summary>The current value of every tag that can be edited, empty when the file does not have it.</summary>
     public IReadOnlyDictionary<EditableTag, string> Editable { get; init; } = new Dictionary<EditableTag, string>();
 
+    /// <summary>The same for the Cart and BWF fields. Empty when the file cannot have them.</summary>
+    public IReadOnlyDictionary<WaveField, string> EditableWave { get; init; } = new Dictionary<WaveField, string>();
+
     public IReadOnlyList<TagField> AudioProperties { get; init; } = [];
     public IReadOnlyList<TagField> CartFields { get; init; } = [];
     public IReadOnlyList<TagField> BroadcastWaveFields { get; init; } = [];
