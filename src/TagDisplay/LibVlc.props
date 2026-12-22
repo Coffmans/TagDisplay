@@ -1,0 +1,65 @@
+<Project>
+  <!--
+    LibVLC plays the audio. Its Windows package has every VLC plugin for three processor types (over 300 MB).
+    This copies only the audio parts, for one processor type (about 25 MB).
+    macOS and Linux have no bundled copy: LibVLC comes from the installed VLC there.
+  -->
+  <PropertyGroup>
+    <TargetsWindows Condition="$(RuntimeIdentifier.StartsWith('win')) or ('$(RuntimeIdentifier)' == '' and '$(OS)' == 'Windows_NT')">true</TargetsWindows>
+    <VlcArchitecture Condition="'$(RuntimeIdentifier)' == ''">$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</VlcArchitecture>
+    <VlcArchitecture Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier.Substring($([MSBuild]::Add($(RuntimeIdentifier.LastIndexOf('-')), 1))))</VlcArchitecture>
+    <VlcWindowsX64Enabled>false</VlcWindowsX64Enabled>
+    <VlcWindowsX86Enabled>false</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled>false</VlcWindowsArm64Enabled>
+    <VlcWindowsX64Enabled Condition="'$(VlcArchitecture)' == 'x64'">true</VlcWindowsX64Enabled>
+    <VlcWindowsX86Enabled Condition="'$(VlcArchitecture)' == 'x86'">true</VlcWindowsX86Enabled>
+    <VlcWindowsArm64Enabled Condition="'$(VlcArchitecture)' == 'arm64'">true</VlcWindowsArm64Enabled>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(TargetsWindows)' == 'true'">
+    <PackageReference Include="VideoLAN.LibVLC.Windows" Version="3.0.24" />
+
+    <VlcAudioFile Include="libvlc.dll;libvlccore.dll" />
+    <VlcAudioFile Include="plugins\access\libfilesystem_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_filter\libaudio_format_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_filter\libsimple_channel_mixer_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_filter\libtrivial_channel_mixer_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_filter\libspeex_resampler_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_filter\libugly_resampler_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_mixer\libfloat_mixer_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_mixer\libinteger_mixer_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_output\libmmdevice_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_output\libwasapi_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_output\libdirectsound_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_output\libwaveout_plugin.dll" />
+    <VlcAudioFile Include="plugins\audio_output\libadummy_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libavcodec_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libadpcm_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libaraw_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libflac_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libg711_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\liblpcm_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libmpg123_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libopus_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libspeex_plugin.dll" />
+    <VlcAudioFile Include="plugins\codec\libvorbis_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libaiff_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libasf_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libes_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libflacsys_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libmp4_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libogg_plugin.dll" />
+    <VlcAudioFile Include="plugins\demux\libwav_plugin.dll" />
+    <VlcAudioFile Include="plugins\packetizer\libpacketizer_copy_plugin.dll" />
+    <VlcAudioFile Include="plugins\packetizer\libpacketizer_flac_plugin.dll" />
+    <VlcAudioFile Include="plugins\packetizer\libpacketizer_mpeg4audio_plugin.dll" />
+    <VlcAudioFile Include="plugins\packetizer\libpacketizer_mpegaudio_plugin.dll" />
+    <VlcAudioFile Include="plugins\stream_filter\libcache_block_plugin.dll" />
+    <VlcAudioFile Include="plugins\stream_filter\libcache_read_plugin.dll" />
+    <VlcAudioFile Include="plugins\stream_filter\libskiptags_plugin.dll" />
+
+    <VlcWindowsX64IncludeFiles Include="@(VlcAudioFile)" />
+    <VlcWindowsX86IncludeFiles Include="@(VlcAudioFile)" />
+    <VlcWindowsArm64IncludeFiles Include="@(VlcAudioFile)" />
+  </ItemGroup>
+</Project>
