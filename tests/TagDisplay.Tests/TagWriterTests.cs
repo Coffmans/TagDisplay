@@ -48,6 +48,44 @@ public sealed class TagWriterTests : IDisposable
         AssertNoLeftovers();
     }
 
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void All_tags_can_be_removed_at_once(string name)
+    {
+        var path = Create(name);
+        var values = Enum.GetValues<EditableTag>().ToDictionary(tag => tag, tag => Sample(tag, 1));
+        var full = TagWriter.Save(AudioFileReader.ReadDetails(path), new TagEdits { Values = values, Cover = new CoverEdit(Png) });
+        var fingerprint = AudioFileReader.ReadAudioFingerprint(path);
+        long sizeBeforeReplace = 0;
+
+        var removed = TagWriter.RemoveAll(full, copy => sizeBeforeReplace = new FileInfo(copy).Length);
+
+        Assert.All(removed.Editable, tag => Assert.Equal("", tag.Value));
+        Assert.Empty(removed.Artwork);
+        Assert.DoesNotContain(removed.OtherTags, tag => tag.Name != "VORBIS-VENDOR"); // Ogg files must have that one.
+        Assert.Equal(full.CartFields, removed.CartFields);
+        Assert.Equal(full.BroadcastWaveFields, removed.BroadcastWaveFields);
+        Assert.Equal(fingerprint, AudioFileReader.ReadAudioFingerprint(path));
+        Assert.Equal(new FileInfo(path).Length, sizeBeforeReplace);
+        AssertNoLeftovers();
+
+        // It can be tagged again.
+        AssertValue(EditableTag.Title, "New", Save(path, EditableTag.Title, "New"));
+    }
+
+    [Fact]
+    public void Nothing_is_removed_when_preparing_for_it_fails()
+    {
+        var path = Create("tone.mp3");
+        var before = File.ReadAllBytes(path);
+
+        Assert.Throws<TagSaveException>(() =>
+            TagWriter.RemoveAll(AudioFileReader.ReadDetails(path), _ => throw new TagSaveException("No room for undo")));
+
+        Assert.Equal(before, File.ReadAllBytes(path));
+        AssertNoLeftovers();
+    }
+
     [Fact]
     public void Wave_chunks_other_than_the_tags_stay_identical()
     {

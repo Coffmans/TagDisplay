@@ -54,20 +54,9 @@ public static class TagWriter
             if (info.Validate(value) is { } problem) throw new TagSaveException($"{info.Label}: {problem}");
         }
 
-        var temporary = Path.Combine(
-            Path.GetDirectoryName(Path.GetFullPath(path))!,
-            $"{TemporaryPrefix}{Guid.NewGuid():N}{Path.GetExtension(path)}");
-        try
+        Replace(path, temporary =>
         {
-            CheckCanSave(path);
-
-            // Compare with the file as it is now, not as it was when the window opened.
-            var before = AudioFileReader.ReadDetails(path);
-            if (before.Summary.Error is not null || !HaveSameTags(original, before))
-            {
-                throw new TagSaveException("Another program has changed this file. Close this window and open it again.");
-            }
-
+            var before = ReadUnchanged(original);
             var chunks = ApplyWaveEdits(path, before, edits);
             if (chunks.Count > 0) WaveChunks.Copy(path, temporary, chunks);
             else File.Copy(path, temporary);
@@ -75,7 +64,51 @@ public static class TagWriter
 
             var after = AudioFileReader.ReadDetails(temporary);
             Verify(path, before, temporary, after, edits, chunks);
-            Replace(temporary, path);
+        });
+        return AudioFileReader.ReadDetails(path);
+    }
+
+    /// <summary>
+    /// Removes every tag and picture, including those that cannot be edited. Cart and BWF data stays, because it
+    /// describes the recording rather than the music.
+    /// </summary>
+    /// <param name="original">The details the user was looking at.</param>
+    /// <param name="beforeReplace">Gets the path of the finished copy just before it replaces the file, for example to prepare for undo.</param>
+    /// <exception cref="TagSaveException">Nothing was changed.</exception>
+    public static AudioFileDetails RemoveAll(AudioFileDetails original, Action<string>? beforeReplace = null)
+    {
+        var path = original.Summary.Path;
+        Replace(path, temporary =>
+        {
+            var before = ReadUnchanged(original);
+            File.Copy(path, temporary);
+            using (var file = Open(temporary))
+            {
+                file.RemoveTags(TagTypes.AllTags);
+                file.Save();
+            }
+
+            FixContainerSize(temporary);
+            VerifyRemoved(path, before, temporary);
+            beforeReplace?.Invoke(temporary);
+        });
+        return AudioFileReader.ReadDetails(path);
+    }
+
+    /// <summary>Replaces a file in one step, so that it is never left half written.</summary>
+    /// <param name="path">The file.</param>
+    /// <param name="write">Creates the new version at the path it is given. When it throws, the file stays as it was.</param>
+    /// <exception cref="TagSaveException">Nothing was changed.</exception>
+    public static void Replace(string path, Action<string> write)
+    {
+        var temporary = Path.Combine(
+            Path.GetDirectoryName(Path.GetFullPath(path))!,
+            $"{TemporaryPrefix}{Guid.NewGuid():N}{Path.GetExtension(path)}");
+        try
+        {
+            CheckCanSave(path);
+            write(temporary);
+            MoveInto(temporary, path);
         }
         catch (TagSaveException)
         {
@@ -97,8 +130,15 @@ public static class TagWriter
         {
             TryDelete(temporary);
         }
+    }
 
-        return AudioFileReader.ReadDetails(path);
+    // Compares with the file as it is now, not as it was when the window opened.
+    private static AudioFileDetails ReadUnchanged(AudioFileDetails original)
+    {
+        var current = AudioFileReader.ReadDetails(original.Summary.Path);
+        return current.Summary.Error is null && HaveSameTags(original, current)
+            ? current
+            : throw new TagSaveException("Another program has changed this file. Close this window and open it again.");
     }
 
     private static IReadOnlyDictionary<string, byte[]> ApplyWaveEdits(string path, AudioFileDetails before, TagEdits edits)
@@ -435,6 +475,23 @@ public static class TagWriter
         }
     }
 
+    private static void VerifyRemoved(string originalPath, AudioFileDetails before, string temporaryPath)
+    {
+        var after = AudioFileReader.ReadDetails(temporaryPath);
+        if (after.Summary.Error is not null
+            || AudioFingerprint.Compute(originalPath) != AudioFingerprint.Compute(temporaryPath)
+            || !before.CartFields.SequenceEqual(after.CartFields)
+            || !before.BroadcastWaveFields.SequenceEqual(after.BroadcastWaveFields))
+        {
+            throw new TagSaveException("Removing the tags would have damaged the file, so it was left as it was.");
+        }
+
+        if (after.Editable.Any(tag => tag.Value.Length > 0) || after.Artwork.Count > 0)
+        {
+            throw new TagSaveException("Some tags can't be removed from this file, so it was left as it was.");
+        }
+    }
+
     // Positions are rounded to a sample, so they can come back slightly different.
     private static bool IsStored(WaveFieldInfo info, string expected, string actual) =>
         info.Kind is WaveFieldKind.Position or WaveFieldKind.Timer
@@ -485,7 +542,7 @@ public static class TagWriter
             string.Join(';', value.ReplaceLineEndings("\n").Split(';', StringSplitOptions.TrimEntries)).Trim();
     }
 
-    private static void Replace(string temporary, string path)
+    private static void MoveInto(string temporary, string path)
     {
         using (var stream = new FileStream(temporary, FileMode.Open, FileAccess.ReadWrite))
         {
