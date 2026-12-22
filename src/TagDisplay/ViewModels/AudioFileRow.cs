@@ -1,11 +1,12 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using TagDisplay.Core;
+using TagDisplay.Playback;
 
 namespace TagDisplay.ViewModels;
 
 /// <summary>One row of the main grid.</summary>
-public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject
+public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject, IPlayableFile
 {
     private const int ThumbnailWidth = 80;
 
@@ -14,6 +15,8 @@ public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject
 
     public AudioFileSummary Summary { get; private set; } = summary;
 
+    public string Path => Summary.Path;
+    public bool IsPlayable => Summary.Error is null;
     public string FileName => Summary.FileName;
     public string Title => Summary.Title;
     public string Artist => Summary.Artist;

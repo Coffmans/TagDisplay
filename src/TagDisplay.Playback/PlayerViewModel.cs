@@ -2,11 +2,10 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TagDisplay.Core;
-using TagDisplay.Playback;
 
-namespace TagDisplay.ViewModels;
+namespace TagDisplay.Playback;
 
-/// <summary>The bar at the bottom of the main window.</summary>
+/// <summary>A bar that controls the player.</summary>
 public sealed partial class PlayerViewModel : ObservableObject
 {
     private static readonly TimeSpan SeekDelay = TimeSpan.FromMilliseconds(120);
@@ -28,7 +27,7 @@ public sealed partial class PlayerViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFile), nameof(Title), nameof(Artist), nameof(DurationText), nameof(DurationSeconds))]
     [NotifyCanExecuteChangedFor(nameof(TogglePlayCommand), nameof(StopCommand))]
-    public partial AudioFileRow? File { get; set; }
+    public partial IPlayableFile? File { get; set; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPlaying))]
@@ -53,16 +52,16 @@ public sealed partial class PlayerViewModel : ObservableObject
     public string Title => File?.Heading ?? "";
     public string Artist => File?.Artist ?? "";
     public double DurationSeconds => File?.Duration.TotalSeconds ?? 0;
-    public string DurationText => File?.DurationText ?? "";
+    public string DurationText => File is null ? "" : DisplayFormat.Duration(File.Duration);
     public string PositionText => DisplayFormat.Duration(TimeSpan.FromSeconds(PositionSeconds));
 
     /// <summary>Pauses or resumes the file if it is already in the player, otherwise starts it.</summary>
-    public Task PlayOrPauseAsync(AudioFileRow file) => file == File ? TogglePlayAsync() : PlayAsync(file);
+    public Task PlayOrPauseAsync(IPlayableFile file) => file == File ? TogglePlayAsync() : PlayAsync(file);
 
     /// <summary>
     /// Runs an action that needs the file closed. If the file was playing, it then carries on from the same place.
     /// </summary>
-    public async Task<T> WithFileClosedAsync<T>(AudioFileRow file, Func<Task<T>> action)
+    public async Task<T> WithFileClosedAsync<T>(IPlayableFile file, Func<Task<T>> action)
     {
         if (file != File || State == PlaybackState.Stopped) return await action();
 
@@ -95,9 +94,9 @@ public sealed partial class PlayerViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanStop))]
     private Task StopAsync() => _player.StopAsync();
 
-    private async Task PlayAsync(AudioFileRow file)
+    private async Task PlayAsync(IPlayableFile file)
     {
-        if (file.Summary.Error is not null) return;
+        if (!file.IsPlayable) return;
 
         // Dragging the slider while stopped chooses where to start.
         var start = file == File ? TimeSpan.FromSeconds(PositionSeconds) : TimeSpan.Zero;
@@ -107,7 +106,7 @@ public sealed partial class PlayerViewModel : ObservableObject
         MoveTo(start);
         try
         {
-            await _player.PlayAsync(file.Summary.Path, start);
+            await _player.PlayAsync(file.Path, start);
         }
         catch (PlaybackUnavailableException exception)
         {
