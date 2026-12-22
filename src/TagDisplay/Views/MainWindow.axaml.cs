@@ -61,9 +61,16 @@ public partial class MainWindow : Window
 
     private async void OnGridKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
-        e.Handled = true;
-        await ShowDetailsAsync();
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            await ShowDetailsAsync();
+        }
+        else if (e.Key == Key.Space)
+        {
+            e.Handled = true;
+            if (ViewModel.PlaySelectedCommand.CanExecute(null)) ViewModel.PlaySelectedCommand.Execute(null);
+        }
     }
 
     private async void OnViewDetails(object? sender, RoutedEventArgs e) => await ShowDetailsAsync();

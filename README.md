@@ -11,7 +11,9 @@ One day, I needed to view the embedded metadata tags for a handful of audio file
 - Shows the selected file's artwork and main properties in a side panel.
 - Double-click a file, or press Enter, for all of its tags, audio properties, artwork, CartChunk and Broadcast Wave (BWF) data.
 
-TagDisplay is read-only at the moment. Playback and editing are planned.
+- Plays the selected file: press Space to play or pause, and drag the slider to move through it.
+
+TagDisplay does not change your files at the moment. Editing is planned.
 
 Supported files: MP3, MP2, WAV and BWF (including CartChunk), FLAC, APE, OGG, Opus, MP4/M4A, AAC, WMA, AIFF, WavPack and Musepack.
 
@@ -36,3 +38,5 @@ dotnet test
 | `tests/TagDisplay.Tests` | Tests for both, including the real windows run without a display |
 
 Tags are read with [ATL.NET](https://github.com/Zeugma440/atldotnet).
+
+Audio is played with [LibVLC](https://www.videolan.org/vlc/libvlc.html), which is licensed under the LGPL 2.1 or later. The Windows build includes the parts of it that play audio, listed in `src/TagDisplay/LibVlc.props`. On Linux and macOS, playback needs VLC to be installed; it has not been tested on macOS.

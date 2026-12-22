@@ -22,6 +22,10 @@
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <StreamGeometry x:Key="MusicNoteIcon">M12,3 L12,13.55 C11.41,13.21 10.73,13 10,13 C7.79,13 6,14.79 6,17 C6,19.21 7.79,21 10,21 C12.21,21 14,19.21 14,17 L14,7 L18,7 L18,3 Z</StreamGeometry>
+      <StreamGeometry x:Key="PlayIcon">M8,5 L8,19 L19,12 Z</StreamGeometry>
+      <StreamGeometry x:Key="PauseIcon">M6,5 L10,5 L10,19 L6,19 Z M14,5 L18,5 L18,19 L14,19 Z</StreamGeometry>
+      <StreamGeometry x:Key="StopIcon">M6,6 L18,6 L18,18 L6,18 Z</StreamGeometry>
+      <StreamGeometry x:Key="VolumeIcon">M3,9 L3,15 L7,15 L12,20 L12,4 L7,9 Z M16.5,12 C16.5,10.23 15.48,8.71 14,7.97 L14,16.02 C15.48,15.29 16.5,13.77 16.5,12 Z</StreamGeometry>
     </ResourceDictionary>
   </Application.Resources>
 

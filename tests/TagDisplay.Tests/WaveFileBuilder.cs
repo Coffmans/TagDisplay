@@ -10,10 +10,12 @@ internal static class WaveFileBuilder
 {
     public const int SampleRate = 48000;
 
-    public static void Write(string path, params (string Id, byte[] Data)[] chunks)
+    public static void Write(string path, params (string Id, byte[] Data)[] chunks) => Write(path, 1, chunks);
+
+    public static void Write(string path, int seconds, params (string Id, byte[] Data)[] chunks)
     {
         using var writer = new BinaryWriter(File.Create(path), Encoding.Latin1);
-        var audio = new byte[SampleRate * 2]; // One second of 16-bit mono silence.
+        var audio = new byte[SampleRate * 2 * seconds]; // 16-bit mono silence.
 
         writer.Write("RIFF"u8);
         writer.Write(0); // Patched below.

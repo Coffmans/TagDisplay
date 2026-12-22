@@ -151,9 +151,29 @@ public class MainWindowTests
         window.Close();
     }
 
-    private static (MainWindow Window, MainWindowViewModel ViewModel) Show()
+    [AvaloniaFact]
+    public async Task Space_plays_the_selected_file_but_not_an_unreadable_one()
     {
-        var viewModel = new MainWindowViewModel();
+        using var folder = SampleFolder();
+        var player = new FakeAudioPlayer();
+        var (window, viewModel) = Show(player);
+        await viewModel.OpenAsync([folder.Path]);
+        window.FindControl<DataGrid>("FileGrid")!.Focus();
+
+        viewModel.SelectedFile = Row(viewModel, "broken.mp3");
+        window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        Assert.Empty(player.Calls);
+
+        viewModel.SelectedFile = Row(viewModel, "tone.mp3");
+        window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
+        await WaitFor(() => viewModel.Player.IsPlaying);
+        Assert.Equal(["play tone.mp3 0"], player.Calls);
+        window.Close();
+    }
+
+    private static (MainWindow Window, MainWindowViewModel ViewModel) Show(FakeAudioPlayer? player = null)
+    {
+        var viewModel = new MainWindowViewModel(player ?? new FakeAudioPlayer());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         return (window, viewModel);

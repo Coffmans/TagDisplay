@@ -37,6 +37,39 @@
       </Grid>
     </Border>
 
+    <!-- Player -->
+    <Border DockPanel.Dock="Bottom" Padding="12,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}"
+            Background="{DynamicResource PanelBrush}" IsVisible="{Binding Player.HasFile}">
+      <Grid DataContext="{Binding Player}" ColumnDefinitions="Auto,Auto,240,Auto,*,Auto,Auto,110" ColumnSpacing="10">
+        <Button x:Name="PlayPauseButton" Width="40" Height="40" Padding="0" CornerRadius="20" Classes="accent"
+                HorizontalContentAlignment="Center" Command="{Binding TogglePlayCommand}"
+                ToolTip.Tip="Play or pause" AutomationProperties.Name="Play or pause">
+          <Panel>
+            <PathIcon Data="{StaticResource PlayIcon}" Width="16" Height="16" IsVisible="{Binding !IsPlaying}" />
+            <PathIcon Data="{StaticResource PauseIcon}" Width="14" Height="16" IsVisible="{Binding IsPlaying}" />
+          </Panel>
+        </Button>
+        <Button Grid.Column="1" Width="32" Height="32" Padding="0" CornerRadius="16" HorizontalContentAlignment="Center"
+                Command="{Binding StopCommand}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop">
+          <PathIcon Data="{StaticResource StopIcon}" Width="10" Height="10" />
+        </Button>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding !HasError}" />
+          <TextBlock FontSize="12" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" IsVisible="{Binding HasError}" />
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="muted" MinWidth="44" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding PositionText}" />
+        <Slider Grid.Column="4" x:Name="PositionSlider" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds}"
+                SmallChange="5" LargeChange="15" VerticalAlignment="Center" AutomationProperties.Name="Position" />
+        <TextBlock Grid.Column="5" Classes="muted" MinWidth="44" VerticalAlignment="Center" Text="{Binding DurationText}" />
+        <PathIcon Grid.Column="6" Data="{StaticResource VolumeIcon}" Width="16" Height="16" Foreground="{DynamicResource MutedBrush}" />
+        <Slider Grid.Column="7" Maximum="100" Value="{Binding Volume}" VerticalAlignment="Center"
+                ToolTip.Tip="Volume" AutomationProperties.Name="Volume" />
+      </Grid>
+    </Border>
+
     <!-- Selected file -->
     <Border DockPanel.Dock="Right" Width="304" Background="{DynamicResource PanelBrush}"
             BorderThickness="1,0,0,0" BorderBrush="{DynamicResource LineBrush}">
@@ -44,8 +77,12 @@
         <TextBlock Classes="muted" Text="Select a file to see its details" TextWrapping="Wrap"
                    HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
         <DockPanel Margin="16" IsVisible="{Binding HasSelection}">
-          <Button DockPanel.Dock="Bottom" Content="View all details" HorizontalAlignment="Stretch"
-                  HorizontalContentAlignment="Center" Margin="0,12,0,0" Click="OnViewDetails" />
+          <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,*" ColumnSpacing="8" Margin="0,12,0,0">
+            <Button Content="Play / pause" Classes="accent" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Command="{Binding PlaySelectedCommand}" ToolTip.Tip="Space" />
+            <Button Grid.Column="1" Content="All details" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                    Click="OnViewDetails" ToolTip.Tip="Enter" />
+          </Grid>
           <ScrollViewer>
             <StackPanel Spacing="12" DataContext="{Binding SelectedFile}">
               <Border Classes="artwork" Height="272" CornerRadius="8">

@@ -4,6 +4,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TagDisplay.Core;
+using TagDisplay.Playback;
 
 namespace TagDisplay.ViewModels;
 
@@ -15,13 +16,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private IReadOnlyList<string> _openPaths = [];
     private CancellationTokenSource? _scan;
 
-    public MainWindowViewModel()
+    public MainWindowViewModel(IAudioPlayer player)
     {
+        Player = new PlayerViewModel(player);
         Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
     }
 
     /// <summary>The rows after sorting and filtering.</summary>
     public DataGridCollectionView Files { get; }
+
+    public PlayerViewModel Player { get; }
 
     [ObservableProperty]
     public partial string Location { get; set; } = "";
@@ -47,6 +51,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyCanExecuteChangedFor(nameof(PlaySelectedCommand))]
     public partial AudioFileRow? SelectedFile { get; set; }
 
     [ObservableProperty]
@@ -111,6 +116,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(IsScanning))]
     private void CancelScan() => _scan?.Cancel();
+
+    private bool CanPlaySelected => SelectedFile is { Summary.Error: null };
+
+    [RelayCommand(CanExecute = nameof(CanPlaySelected))]
+    private Task PlaySelectedAsync() => Player.PlayOrPauseAsync(SelectedFile!);
 
     private string DescribeResult()
     {
