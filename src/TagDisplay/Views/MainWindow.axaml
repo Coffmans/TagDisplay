@@ -1,0 +1,123 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TagDisplay.ViewModels"
+        x:Class="TagDisplay.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="TagDisplay"
+        Icon="/Assets/icon.ico"
+        Width="1360" Height="780" MinWidth="960" MinHeight="480"
+        DragDrop.AllowDrop="True">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CancelScanCommand}" />
+  </Window.KeyBindings>
+
+  <DockPanel>
+
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" Padding="12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,240" ColumnSpacing="8">
+        <Button Classes="accent" Content="Open folder" Click="OnOpenFolder" />
+        <Button Grid.Column="1" Content="Open files" Click="OnOpenFiles" />
+        <TextBlock Grid.Column="2" Classes="muted" Margin="8,0" VerticalAlignment="Center"
+                   Text="{Binding Location}" ToolTip.Tip="{Binding Location}" TextTrimming="PrefixCharacterEllipsis" />
+        <CheckBox Grid.Column="3" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
+        <TextBox Grid.Column="4" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
+      </Grid>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Padding="12,6" MinHeight="36" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="*,200,Auto" ColumnSpacing="12">
+        <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+        <ProgressBar Grid.Column="1" Maximum="1" VerticalAlignment="Center"
+                     Value="{Binding ScanProgress}" IsVisible="{Binding IsScanning}" />
+        <Button Grid.Column="2" Content="Stop" Padding="10,2"
+                Command="{Binding CancelScanCommand}" IsVisible="{Binding IsScanning}" />
+      </Grid>
+    </Border>
+
+    <!-- Selected file -->
+    <Border DockPanel.Dock="Right" Width="304" Background="{DynamicResource PanelBrush}"
+            BorderThickness="1,0,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <Panel>
+        <TextBlock Classes="muted" Text="Select a file to see its details" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+        <DockPanel Margin="16" IsVisible="{Binding HasSelection}">
+          <Button DockPanel.Dock="Bottom" Content="View all details" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Center" Margin="0,12,0,0" Click="OnViewDetails" />
+          <ScrollViewer>
+            <StackPanel Spacing="12" DataContext="{Binding SelectedFile}">
+              <Border Classes="artwork" Height="272" CornerRadius="8">
+                <Panel DataContext="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext)}" x:DataType="vm:MainWindowViewModel">
+                  <PathIcon Width="64" Height="64" IsVisible="{Binding SelectedCover, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <Image Source="{Binding SelectedCover}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+              <StackPanel Spacing="2">
+                <SelectableTextBlock Text="{Binding Heading, FallbackValue=''}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+                <SelectableTextBlock Text="{Binding Artist, FallbackValue=''}" TextWrapping="Wrap"
+                                     IsVisible="{Binding Artist, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+                <SelectableTextBlock Classes="muted" Text="{Binding Album, FallbackValue=''}" TextWrapping="Wrap"
+                                     IsVisible="{Binding Album, Converter={x:Static StringConverters.IsNotNullOrEmpty}, FallbackValue=False}" />
+              </StackPanel>
+              <TextBlock Classes="muted" Text="{Binding QuickFacts, FallbackValue=''}" TextWrapping="Wrap" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Border Classes="badge" IsVisible="{Binding Summary.HasCart, FallbackValue=False}"><TextBlock Text="Cart" FontSize="12" /></Border>
+                <Border Classes="badge" IsVisible="{Binding Summary.HasBroadcastWave, FallbackValue=False}"><TextBlock Text="BWF" FontSize="12" /></Border>
+              </StackPanel>
+              <TextBlock Text="{Binding Summary.Error, FallbackValue=''}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
+                         IsVisible="{Binding Summary.Error, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+              <SelectableTextBlock Classes="muted" FontSize="12" Text="{Binding Summary.Path, FallbackValue=''}" TextWrapping="Wrap" />
+            </StackPanel>
+          </ScrollViewer>
+        </DockPanel>
+      </Panel>
+    </Border>
+
+    <!-- File list -->
+    <Panel>
+      <DataGrid x:Name="FileGrid" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
+                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" RowHeight="48"
+                CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                DoubleTapped="OnGridDoubleTapped">
+        <DataGrid.Styles>
+          <Style Selector="DataGridCell">
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+          </Style>
+          <Style Selector="DataGridCell TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+          </Style>
+        </DataGrid.Styles>
+        <DataGrid.Columns>
+          <DataGridTemplateColumn Width="56" CanUserResize="False" CanUserSort="False">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate x:DataType="vm:AudioFileRow">
+                <Border Classes="artwork" Width="40" Height="40" CornerRadius="4">
+                  <Panel>
+                    <PathIcon Width="16" Height="16" />
+                    <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  </Panel>
+                </Border>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Title" Binding="{Binding Title}" Width="2*" MinWidth="100" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Artist" Binding="{Binding Artist}" Width="1.5*" MinWidth="80" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Album" Binding="{Binding Album}" Width="1.5*" MinWidth="80" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Length" Binding="{Binding DurationText}" SortMemberPath="Duration" Width="88" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Format" Binding="{Binding Format}" Width="170" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Bit rate" Binding="{Binding BitrateText}" SortMemberPath="BitrateKbps" Width="132" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Sample rate" Binding="{Binding SampleRateText}" SortMemberPath="SampleRateHz" Width="124" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="File" Binding="{Binding FileName}" Width="1.5*" MinWidth="80" />
+        </DataGrid.Columns>
+      </DataGrid>
+
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False"
+                  IsVisible="{Binding !HasFiles}">
+        <PathIcon Data="{StaticResource MusicNoteIcon}" Width="48" Height="48" Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock Classes="muted" FontSize="16" Text="{Binding Status}" />
+      </StackPanel>
+    </Panel>
+  </DockPanel>
+</Window>

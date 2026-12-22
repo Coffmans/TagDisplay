@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:core="using:TagDisplay.Core"
+             x:Class="TagDisplay.Views.FieldList"
+             x:DataType="x:Object">
+  <ScrollViewer>
+    <ItemsControl x:Name="Items" Margin="0,8,16,8">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="core:TagField">
+          <Grid ColumnDefinitions="200,*" ColumnSpacing="16" Margin="0,6">
+            <SelectableTextBlock Classes="muted" Text="{Binding Name}" TextWrapping="Wrap" />
+            <SelectableTextBlock Grid.Column="1" Text="{Binding Value}" TextWrapping="Wrap" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </ScrollViewer>
+</UserControl>

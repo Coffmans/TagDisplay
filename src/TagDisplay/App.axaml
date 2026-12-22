@@ -1,0 +1,54 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TagDisplay.App"
+             RequestedThemeVariant="Default">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="PanelBrush" Color="#F5F6F8" />
+          <SolidColorBrush x:Key="ArtworkBrush" Color="#E4E6EB" />
+          <SolidColorBrush x:Key="LineBrush" Color="#DCDFE5" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#5F6673" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#B3261E" />
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="PanelBrush" Color="#24262B" />
+          <SolidColorBrush x:Key="ArtworkBrush" Color="#33363D" />
+          <SolidColorBrush x:Key="LineBrush" Color="#3A3D45" />
+          <SolidColorBrush x:Key="MutedBrush" Color="#A5ACB8" />
+          <SolidColorBrush x:Key="ErrorBrush" Color="#F2B8B5" />
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <StreamGeometry x:Key="MusicNoteIcon">M12,3 L12,13.55 C11.41,13.21 10.73,13 10,13 C7.79,13 6,14.79 6,17 C6,19.21 7.79,21 10,21 C12.21,21 14,19.21 14,17 L14,7 L18,7 L18,3 Z</StreamGeometry>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme>
+      <FluentTheme.Palettes>
+        <ColorPaletteResources x:Key="Light" Accent="#4A3AE0" />
+        <ColorPaletteResources x:Key="Dark" Accent="#8F84FF" RegionColor="#1B1D21" />
+      </FluentTheme.Palettes>
+    </FluentTheme>
+    <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <Style Selector="TextBlock.muted, SelectableTextBlock.muted">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Border.artwork">
+      <Setter Property="Background" Value="{DynamicResource ArtworkBrush}" />
+      <Setter Property="ClipToBounds" Value="True" />
+    </Style>
+    <Style Selector="Border.artwork PathIcon">
+      <Setter Property="Data" Value="{StaticResource MusicNoteIcon}" />
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}" />
+    </Style>
+    <Style Selector="Border.badge">
+      <Setter Property="Background" Value="{DynamicResource ArtworkBrush}" />
+      <Setter Property="CornerRadius" Value="4" />
+      <Setter Property="Padding" Value="8,3" />
+    </Style>
+  </Application.Styles>
+</Application>
