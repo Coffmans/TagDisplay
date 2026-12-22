@@ -122,6 +122,23 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(CanPlaySelected))]
     private Task PlaySelectedAsync() => Player.PlayOrPauseAsync(SelectedFile!);
 
+    /// <summary>Reads everything about a file, ready to be shown and edited in the detail window.</summary>
+    public Task<DetailWindowViewModel> LoadDetailsAsync(AudioFileRow file) =>
+        DetailWindowViewModel.LoadAsync(file.Summary.Path, (original, edits) => SaveAsync(file, original, edits));
+
+    private async Task<AudioFileDetails> SaveAsync(AudioFileRow file, AudioFileDetails original, TagEdits edits)
+    {
+        var saved = await Player.WithFileClosedAsync(file, async () =>
+        {
+            var saved = await Task.Run(() => TagWriter.Save(original, edits));
+            file.Update(saved.Summary);
+            return saved;
+        });
+        Player.Refresh();
+        if (SelectedFile == file) OnSelectedFileChanged(file);
+        return saved;
+    }
+
     private string DescribeResult()
     {
         if (_rows.Count == 0) return "No audio files found";

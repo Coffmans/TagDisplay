@@ -3,7 +3,7 @@ using ATL;
 
 namespace TagDisplay.Core;
 
-/// <summary>Reads tags and audio properties. This is the only class that talks to ATL.NET.</summary>
+/// <summary>Reads tags and audio properties with ATL.NET. See <see cref="TagWriter"/> for changing them.</summary>
 public static class AudioFileReader
 {
     private const string CartPrefix = "cart.";
@@ -48,6 +48,20 @@ public static class AudioFileReader
         ("bext.codingHistory", "Coding history"),
     ];
 
+    // Standard tags that ATL only reports as custom fields in some formats.
+    private const string GroupingKey = "GROUPING";
+    private const string PublisherKey = "WM/Publisher";
+    private const string TrackTotalKey = "TrackTotal";
+    private static readonly HashSet<string> PromotedKeys =
+        new(StringComparer.OrdinalIgnoreCase) { GroupingKey, PublisherKey, TrackTotalKey };
+
+    /// <summary>The entries of <see cref="AudioFileDetails.Tags"/> that <see cref="EditableTag"/> covers.</summary>
+    internal static readonly HashSet<string> EditableNames =
+    [
+        "Title", "Artist", "Album", "Album artist", "Track", "Disc", "Year", "Genre", "BPM", "Composer",
+        "Conductor", "Grouping", "Publisher", "Copyright", "ISRC", "Comment",
+    ];
+
     private static readonly HashSet<string> LoudnessLabels =
     [
         .. BroadcastWaveLabels
@@ -61,7 +75,7 @@ public static class AudioFileReader
     {
         try
         {
-            return CreateSummary(path, Load(path));
+            return Read(path, track => CreateSummary(path, track));
         }
         catch (Exception exception)
         {
@@ -74,25 +88,7 @@ public static class AudioFileReader
     {
         try
         {
-            var track = Load(path);
-            var summary = CreateSummary(path, track);
-            if (summary.Error is not null) return new AudioFileDetails { Summary = summary };
-
-            var additional = track.AdditionalFields;
-            return new AudioFileDetails
-            {
-                Summary = summary,
-                Tags = ReadTags(track),
-                AudioProperties = ReadAudioProperties(track, summary),
-                CartFields = ReadCart(additional, summary),
-                BroadcastWaveFields = ReadBroadcastWave(track, summary),
-                OtherTags = additional
-                    .Where(field => !IsCart(field.Key) && !IsBroadcastWave(field.Key) && !IsBlank(field.Value))
-                    .OrderBy(field => field.Key, StringComparer.OrdinalIgnoreCase)
-                    .Select(field => new TagField(field.Key, field.Value))
-                    .ToList(),
-                Artwork = ReadArtwork(track),
-            };
+            return Read(path, track => CreateDetails(path, track));
         }
         catch (Exception exception)
         {
@@ -105,10 +101,13 @@ public static class AudioFileReader
     {
         try
         {
-            var pictures = Load(path).EmbeddedPictures;
-            var cover = pictures.FirstOrDefault(picture => picture.PicType == PictureInfo.PIC_TYPE.Front)
-                        ?? pictures.FirstOrDefault();
-            return cover?.PictureData;
+            return Read(path, track =>
+            {
+                var pictures = track.EmbeddedPictures;
+                var cover = pictures.FirstOrDefault(picture => picture.PicType == PictureInfo.PIC_TYPE.Front)
+                            ?? pictures.FirstOrDefault();
+                return cover?.PictureData;
+            });
         }
         catch (Exception)
         {
@@ -117,11 +116,46 @@ public static class AudioFileReader
         }
     }
 
-    private static Track Load(string path) => new(path, new ReadWriteOptions
+    private static AudioFileDetails CreateDetails(string path, Track track)
     {
-        // Otherwise an untagged file looks as if it had a title.
-        UseFileNameWhenNoTitle = false,
-    });
+        var summary = CreateSummary(path, track);
+        if (summary.Error is not null) return new AudioFileDetails { Summary = summary };
+
+        var additional = track.AdditionalFields;
+        return new AudioFileDetails
+        {
+            Summary = summary,
+            Tags = ReadTags(track),
+            Editable = ReadEditable(track),
+            AudioProperties = ReadAudioProperties(track, summary),
+            CartFields = ReadCart(additional, summary),
+            BroadcastWaveFields = ReadBroadcastWave(track, summary),
+            OtherTags = additional
+                .Where(field => !IsCart(field.Key) && !IsBroadcastWave(field.Key)
+                                && !PromotedKeys.Contains(field.Key) && !IsBlank(field.Value))
+                .OrderBy(field => field.Key, StringComparer.OrdinalIgnoreCase)
+                .Select(field => new TagField(field.Key, field.Value))
+                .ToList(),
+            Artwork = ReadArtwork(track),
+        };
+    }
+
+    // ATL reads pictures from the file when they are first used, so the track must not outlive the stream.
+    private static T Read<T>(string path, Func<Track, T> read)
+    {
+        var options = new ReadWriteOptions
+        {
+            // Otherwise an untagged file looks as if it had a title.
+            UseFileNameWhenNoTitle = false,
+
+            // Otherwise "AC/DC" in an ID3v2.3 tag becomes two artists.
+            ID3v2_separatev2v3Values = false,
+        };
+        if (!WaveStream.IsWave(path)) return read(new Track(path, options));
+
+        using var stream = new WaveStream(path);
+        return read(new Track(stream, ".wav", options));
+    }
 
     private static AudioFileSummary Failed(string path, string message) => new()
     {
@@ -167,7 +201,7 @@ public static class AudioFileReader
         Add(fields, "Artist", track.Artist);
         Add(fields, "Album", track.Album);
         Add(fields, "Album artist", track.AlbumArtist);
-        Add(fields, "Track", NumberOfTotal(track.TrackNumberStr, track.TrackTotal));
+        Add(fields, "Track", NumberOfTotal(TrackNumber(track), TrackTotal(track)));
         Add(fields, "Disc", NumberOfTotal(track.DiscNumber is > 0 ? Text(track.DiscNumber) : "", track.DiscTotal));
         Add(fields, "Year", track.Year is > 0 ? Text(track.Year) : "");
         Add(fields, "Genre", track.Genre);
@@ -176,8 +210,8 @@ public static class AudioFileReader
         Add(fields, "Conductor", track.Conductor);
         Add(fields, "Lyricist", track.Lyricist);
         Add(fields, "Involved people", track.InvolvedPeople);
-        Add(fields, "Grouping", track.Group);
-        Add(fields, "Publisher", track.Publisher);
+        Add(fields, "Grouping", Grouping(track));
+        Add(fields, "Publisher", Publisher(track));
         Add(fields, "Copyright", track.Copyright);
         Add(fields, "ISRC", track.ISRC);
         Add(fields, "Catalog number", track.CatalogNumber);
@@ -192,6 +226,33 @@ public static class AudioFileReader
         Add(fields, "Long description", track.LongDescription);
         Add(fields, "Lyrics", string.Join("\n\n", track.Lyrics.Select(lyrics => lyrics.UnsynchronizedLyrics)));
         return fields;
+    }
+
+    private static Dictionary<EditableTag, string> ReadEditable(Track track)
+    {
+        return new Dictionary<EditableTag, string>
+        {
+            [EditableTag.Title] = Clean(track.Title),
+            [EditableTag.Artist] = Clean(track.Artist),
+            [EditableTag.Album] = Clean(track.Album),
+            [EditableTag.AlbumArtist] = Clean(track.AlbumArtist),
+            [EditableTag.TrackNumber] = TrackNumber(track),
+            [EditableTag.TrackTotal] = Number(TrackTotal(track)),
+            [EditableTag.DiscNumber] = Number(track.DiscNumber),
+            [EditableTag.DiscTotal] = Number(track.DiscTotal),
+            [EditableTag.Year] = Number(track.Year),
+            [EditableTag.Genre] = Clean(track.Genre),
+            [EditableTag.Bpm] = Number(track.BPM),
+            [EditableTag.Composer] = Clean(track.Composer),
+            [EditableTag.Conductor] = Clean(track.Conductor),
+            [EditableTag.Grouping] = Grouping(track),
+            [EditableTag.Publisher] = Publisher(track),
+            [EditableTag.Copyright] = Clean(track.Copyright),
+            [EditableTag.Isrc] = Clean(track.ISRC),
+            [EditableTag.Comment] = Clean(track.Comment),
+        };
+
+        static string Number(float? value) => value is > 0 ? value.Value.ToString(CultureInfo.InvariantCulture) : "";
     }
 
     private static List<TagField> ReadAudioProperties(Track track, AudioFileSummary summary)
@@ -289,11 +350,28 @@ public static class AudioFileReader
         var other => other.ToString(),
     };
 
-    private static string NumberOfTotal(string? number, int? total)
+    private static string NumberOfTotal(string number, int? total) => (number.Length > 0, total is > 0) switch
     {
-        var text = Clean(number);
-        return text.Length > 0 && total is > 0 ? $"{text} of {total}" : text;
-    }
+        (true, true) => $"{number} of {total}",
+        (false, true) => $"? of {total}",
+        _ => number,
+    };
+
+    // A total without a number is stored as "0/12".
+    private static string TrackNumber(Track track) => Clean(track.TrackNumberStr).Trim('0').Length == 0
+        ? ""
+        : Clean(track.TrackNumberStr);
+
+    private static int? TrackTotal(Track track) => track.TrackTotal is > 0
+        ? track.TrackTotal
+        : int.TryParse(Promoted(track, TrackTotalKey), CultureInfo.InvariantCulture, out var total) ? total : null;
+
+    private static string Grouping(Track track) => FirstNonBlank(track.Group, Promoted(track, GroupingKey));
+
+    private static string Publisher(Track track) => FirstNonBlank(track.Publisher, Promoted(track, PublisherKey));
+
+    private static string? Promoted(Track track, string key) => track.AdditionalFields
+        .FirstOrDefault(field => field.Key.Equals(key, StringComparison.OrdinalIgnoreCase)).Value;
 
     private static string Text(IFormattable? value) => value?.ToString(null, CultureInfo.CurrentCulture) ?? "";
 

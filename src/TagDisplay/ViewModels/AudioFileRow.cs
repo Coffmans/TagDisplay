@@ -12,7 +12,7 @@ public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject
     private Bitmap? _thumbnail;
     private bool _thumbnailRequested;
 
-    public AudioFileSummary Summary { get; } = summary;
+    public AudioFileSummary Summary { get; private set; } = summary;
 
     public string FileName => Summary.FileName;
     public string Title => Summary.Title;
@@ -50,6 +50,15 @@ public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject
 
             return _thumbnail;
         }
+    }
+
+    /// <summary>Shows the file as it is after its tags were edited.</summary>
+    public void Update(AudioFileSummary summary)
+    {
+        Summary = summary;
+        _thumbnail = null;
+        _thumbnailRequested = false;
+        OnPropertyChanged(string.Empty);
     }
 
     public bool Matches(string filter) =>

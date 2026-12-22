@@ -59,6 +59,29 @@ public sealed partial class PlayerViewModel : ObservableObject
     /// <summary>Pauses or resumes the file if it is already in the player, otherwise starts it.</summary>
     public Task PlayOrPauseAsync(AudioFileRow file) => file == File ? TogglePlayAsync() : PlayAsync(file);
 
+    /// <summary>
+    /// Runs an action that needs the file closed. If the file was playing, it then carries on from the same place.
+    /// </summary>
+    public async Task<T> WithFileClosedAsync<T>(AudioFileRow file, Func<Task<T>> action)
+    {
+        if (file != File || State == PlaybackState.Stopped) return await action();
+
+        var (wasPlaying, position) = (IsPlaying, PositionSeconds);
+        await _player.StopAsync();
+        try
+        {
+            return await action();
+        }
+        finally
+        {
+            MoveTo(TimeSpan.FromSeconds(position));
+            if (wasPlaying) await PlayAsync(file);
+        }
+    }
+
+    /// <summary>Shows the current title and artist after they were edited.</summary>
+    public void Refresh() => OnPropertyChanged(string.Empty);
+
     [RelayCommand(CanExecute = nameof(HasFile))]
     private Task TogglePlayAsync() => State switch
     {

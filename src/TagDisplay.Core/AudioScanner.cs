@@ -18,7 +18,9 @@ public static class AudioScanner
     /// <summary>Extension patterns for a file picker, e.g. "*.mp3".</summary>
     public static IReadOnlyList<string> FilePatterns { get; } = Extensions.Select(extension => "*" + extension).ToList();
 
-    public static bool IsSupported(string path) => Extensions.Contains(Path.GetExtension(path));
+    public static bool IsSupported(string path) =>
+        Extensions.Contains(Path.GetExtension(path))
+        && !Path.GetFileName(path).StartsWith(TagWriter.TemporaryPrefix, StringComparison.Ordinal);
 
     /// <summary>
     /// Expands files and folders into the audio files they contain. Folders the user may not open are skipped.

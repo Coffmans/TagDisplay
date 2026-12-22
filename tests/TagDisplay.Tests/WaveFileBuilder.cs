@@ -79,6 +79,19 @@ internal static class WaveFileBuilder
             w.Write("A=PCM,F=48000,W=16,M=mono\r\n"u8);
         }));
 
+    public static byte[]? ReadChunk(string path, string id)
+    {
+        var bytes = File.ReadAllBytes(path);
+        for (var i = 12; i + 8 <= bytes.Length;)
+        {
+            var size = BitConverter.ToInt32(bytes, i + 4);
+            if (Encoding.ASCII.GetString(bytes, i, 4) == id) return bytes[(i + 8)..(i + 8 + size)];
+            i += 8 + size + size % 2;
+        }
+
+        return null;
+    }
+
     private static byte[] Build(Action<BinaryWriter> write)
     {
         using var stream = new MemoryStream();

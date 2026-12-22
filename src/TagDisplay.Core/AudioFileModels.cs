@@ -38,6 +38,10 @@ public sealed record AudioFileDetails
 {
     public required AudioFileSummary Summary { get; init; }
     public IReadOnlyList<TagField> Tags { get; init; } = [];
+
+    /// <summary>The current value of every tag that can be edited, empty when the file does not have it.</summary>
+    public IReadOnlyDictionary<EditableTag, string> Editable { get; init; } = new Dictionary<EditableTag, string>();
+
     public IReadOnlyList<TagField> AudioProperties { get; init; } = [];
     public IReadOnlyList<TagField> CartFields { get; init; } = [];
     public IReadOnlyList<TagField> BroadcastWaveFields { get; init; } = [];

@@ -10,10 +10,11 @@ internal static class ArtworkLoader
 
     public static async Task<Bitmap?> LoadCoverAsync(string path, int width)
     {
-        await Slots.WaitAsync();
+        // Releasing the slot must not depend on the UI thread, which may be shutting down.
+        await Slots.WaitAsync().ConfigureAwait(false);
         try
         {
-            return await Task.Run(() => Decode(AudioFileReader.ReadCover(path), width));
+            return await Task.Run(() => Decode(AudioFileReader.ReadCover(path), width)).ConfigureAwait(false);
         }
         finally
         {

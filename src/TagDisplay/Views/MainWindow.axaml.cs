@@ -78,7 +78,7 @@ public partial class MainWindow : Window
     private async Task ShowDetailsAsync()
     {
         if (ViewModel.SelectedFile is not { } file) return;
-        var details = await DetailWindowViewModel.LoadAsync(file.Summary.Path);
+        var details = await ViewModel.LoadDetailsAsync(file);
         await new DetailWindow { DataContext = details }.ShowDialog(this);
     }
 }

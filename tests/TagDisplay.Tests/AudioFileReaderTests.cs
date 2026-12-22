@@ -26,6 +26,24 @@ public class AudioFileReaderTests
     }
 
     [Fact]
+    public void Wave_tags_at_the_very_end_of_the_file_are_read()
+    {
+        using var folder = new TempFolder();
+        var path = folder.File("info.wav");
+        WaveFileBuilder.Write(path);
+        byte[] info = [.. "INFOINAM"u8, 6, 0, 0, 0, .. "Hello\0"u8];
+        using (var stream = new FileStream(path, FileMode.Open, FileAccess.ReadWrite))
+        {
+            stream.Seek(0, SeekOrigin.End);
+            stream.Write([.. "LIST"u8, (byte)info.Length, 0, 0, 0, .. info]);
+            stream.Position = 4;
+            stream.Write(BitConverter.GetBytes((int)stream.Length - 8));
+        }
+
+        Assert.Equal("Hello", AudioFileReader.ReadSummary(path).Title);
+    }
+
+    [Fact]
     public void Details_include_artwork_track_and_disc()
     {
         var details = AudioFileReader.ReadDetails(TempFolder.Fixture("tone.mp3"));
