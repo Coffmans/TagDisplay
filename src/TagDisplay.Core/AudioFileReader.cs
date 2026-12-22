@@ -69,6 +69,22 @@ public static class AudioFileReader
         }
     }
 
+    /// <summary>
+    /// Identifies the audio in a file. Copies have the same fingerprint even when their tags differ, but not when they
+    /// have another format or quality. Returns null when the file cannot be read.
+    /// </summary>
+    public static string? ReadAudioFingerprint(string path)
+    {
+        try
+        {
+            return AudioFingerprint.Compute(path);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static AudioFileDetails CreateDetails(string path, Track track, WaveMetadata? wave)
     {
         var summary = CreateSummary(path, track, wave);
